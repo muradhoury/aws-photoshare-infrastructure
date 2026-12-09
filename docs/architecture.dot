@@ -1,0 +1,43 @@
+digraph PhotoShare {
+ graph [rankdir=TB, bgcolor="white", pad="0.25", nodesep="0.35", ranksep="0.55", splines=polyline, fontname="DejaVu Sans", labelloc=t, label="PhotoShare | AWS architecture\nUS East (N. Virginia) · Portfolio demonstration · December 2026", fontsize=20];
+ node [shape=box, style="rounded,filled", color="#B8C4D0", fillcolor="#F4F7FA", fontname="DejaVu Sans", fontsize=11, margin="0.18,0.12"];
+ edge [color="#53677B", fontname="DejaVu Sans", fontsize=9, arrowsize=.7];
+ user [label="Browser / test user",fillcolor="#E9F0FF"];
+ subgraph cluster_region { label="AWS Region · us-east-1"; color="#A6B5C5"; style="rounded"; fontname="DejaVu Sans"; fontsize=12;
+  subgraph cluster_vpc { label="PhotoShare VPC · 10.0.0.0/16"; color="#8BA5C6"; style="rounded";
+   igw [label="Internet gateway",fillcolor="#EDF6EE"];
+   subgraph cluster_public { label="Public subnets · us-east-1a and us-east-1b"; color="#A2C5A5"; style="rounded";
+    alb [label="Application Load Balancer\nphotoshare-alb · HTTP :80",fillcolor="#EDE8FA"];
+    tg [label="Target group · photoshare-tg\nHTTP health checks :80",fillcolor="#EDE8FA"];
+    asg [label="EC2 Auto Scaling Group · photoshare-asg\nMin 1 · desired 1 at idle · max 2\nCPU target tracking: 50%",fillcolor="#FFF1E0"];
+    ec2 [label="EC2 t3.micro · Amazon Linux 2023\nDocker / KodeKloud PhotoShare\nHost :80 → container :8000",fillcolor="#FFF1E0"];
+    alb -> tg -> ec2; asg -> ec2 [label=" manages",style=dashed];
+    {rank=same; asg; tg;}
+   }
+   subgraph cluster_private { label="Private DB subnets · two AZs"; color="#91B0D5"; style="rounded";
+    rds [label="Amazon RDS · MySQL\nPhotoShare database",fillcolor="#E8F1FF"];
+   }
+   igw -> alb;
+   ec2 -> rds [label=" MySQL :3306"];
+  }
+  s3 [label="Amazon S3\nPhoto object storage",fillcolor="#E5F3E6"];
+  lambda [label="AWS Lambda\nMetadata extractor",fillcolor="#FFF1E0"];
+  secret [label="AWS Secrets Manager\nDatabase credentials",fillcolor="#FCEBEA"];
+  cw [label="Amazon CloudWatch\nMetrics · logs · alarms · dashboard",fillcolor="#FCE9F0"];
+  sns [label="Amazon SNS\nphotoshare-alerts",fillcolor="#FCE9F0"];
+  ec2 -> s3 [label=" upload / retrieve"];
+  ec2 -> secret [label=" retrieve credentials"];
+  s3 -> lambda [label=" object-created event"];
+  lambda -> alb [label=" POST /api/webhook",constraint=false,color="#A35C15"];
+  ec2 -> cw [label=" metrics",style=dashed];
+  lambda -> cw [label=" logs / metrics",style=dashed];
+  alb -> cw [label=" metrics",style=dashed,constraint=false];
+  cw -> asg [label=" target tracking",style=dashed,constraint=false];
+  cw -> sns [label=" alarm notification"];
+  {rank=same; s3; secret;}
+  {rank=same; lambda; cw;}
+ }
+ email [label="Email inbox",fillcolor="#E9F0FF"];
+ user -> igw [label=" HTTP"];
+ sns -> email;
+}
